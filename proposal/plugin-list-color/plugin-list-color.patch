@@ -1,0 +1,76 @@
+--- a/bin/omarchy-plugin-list
++++ b/bin/omarchy-plugin-list
+@@ -32,6 +32,11 @@
+   exit 0
+ fi
+ 
++color=0
++if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-} != "dumb" ]]; then
++  color=1
++fi
++
+ jq -r '
+   .[] |
+   [ .id,
+@@ -40,7 +45,58 @@
+     ((.kinds // []) | join(",")),
+     (.name // "")
+   ] | @tsv
+-' <<<"$plugins" | awk -F '\t' '
+-  BEGIN { printf "%-32s %-9s %-11s %-18s %s\n", "ID", "STATE", "SOURCE", "KINDS", "NAME" }
+-  { printf "%-32s %-9s %-11s %-18s %s\n", $1, $2, $3, $4, $5 }
++' <<<"$plugins" | awk -F '\t' -v color="$color" '
++  function spaces(n,   s) {
++    s = ""
++    while (n-- > 0)
++      s = s " "
++    return s
++  }
++
++  function painted(text, code) {
++    if (color + 0)
++      return code text reset
++    return text
++  }
++
++  BEGIN {
++    if (color + 0) {
++      esc = "\033["
++      reset = esc "0m"
++      header_color = esc "1;34m"
++      id_first = esc "1;36m"
++      id_other = esc "1;33m"
++      state_on = esc "1;32m"
++      state_off = esc "90m"
++      source_first = esc "34m"
++      source_third = esc "35m"
++      kinds_color = esc "90m"
++      name_color = esc "1m"
++    }
++
++    header_line = sprintf("%-32s %-9s %-11s %-18s %s", "ID", "STATE", "SOURCE", "KINDS", "NAME")
++    if (color + 0)
++      printf "%s%s%s\n", header_color, header_line, reset
++    else
++      print header_line
++  }
++
++  {
++    id = $1
++    state = $2
++    source = $3
++    kinds = $4
++    name = $5
++
++    id_color = source == "first-party" ? id_first : id_other
++    state_color = state == "enabled" ? state_on : state_off
++    source_color = source == "first-party" ? source_first : source_third
++
++    line = painted(id, id_color) spaces(32 - length(id)) " "
++    line = line painted(state, state_color) spaces(9 - length(state)) " "
++    line = line painted(source, source_color) spaces(11 - length(source)) " "
++    line = line painted(kinds, kinds_color) spaces(18 - length(kinds)) " "
++    line = line painted(name, name_color)
++    print line
++  }
+ '
